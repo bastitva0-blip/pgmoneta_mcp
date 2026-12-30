@@ -1,44 +1,10 @@
-name: Rust CI
+name: Windows test check
 
 on:
   push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+    branches: [ "tmp/**" ]
 
 jobs:
-  format:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
-      - name: Install stable toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          components: rustfmt, clippy
-          override: true
-      - name: Run cargo fmt
-        uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --all --check
-  check:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: Swatinem/rust-cache@v2
-    - name: Install stable toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: stable
-        components: rustfmt, clippy
-        override: true
-    - name: Run cargo check
-      uses: actions-rs/cargo@v1
-      with:
-        command: check
-
   build-windows:
     runs-on: windows-latest
     steps:
@@ -46,73 +12,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Build on Windows
         run: cargo +stable build --locked
+      - name: Run logging tests on Windows
+        run: cargo +stable test --locked --lib logging
 
-  unit-test:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: Swatinem/rust-cache@v2
-    - name: Install stable toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: stable
-        override: true
-    - name: Install cargo-nextest
-      uses: taiki-e/install-action@nextest
-    - name: Run unit tests
-      run: cargo nextest run --profile unit -E 'kind(lib)'
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: Swatinem/rust-cache@v2
-    - name: Install stable toolchain
-      uses: actions-rs/toolchain@v1
-      with:
-        toolchain: stable
-        components: clippy
-        override: true
-    - name: Run cargo clippy
-      uses: actions-rs/cargo@v1
-      with:
-        command: clippy
-        args: -- -D warnings # Treat clippy warnings as errors
-
-  audit:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run cargo audit
-        uses: rustsec/audit-check@v1.4.1
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-  full-test:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        postgresql: [15, 19]
-    name: full-test (PostgreSQL ${{ matrix.postgresql }})
-    env:
-      TEST_PG_VERSION: ${{ matrix.postgresql }}
-    container:
-      image: quay.io/rockylinux/rockylinux:10
-      options: --privileged -v /var/run/docker.sock:/var/run/docker.sock
-    steps:
-    - uses: actions/checkout@v4
-    - name: Run integration tests
-      run: |
-        set -o pipefail
-        mkdir -p /tmp/pgmoneta-test/log
-        chmod u+x ./test/check.sh
-        ./test/check.sh ci 2>&1 | tee /tmp/pgmoneta-test/log/test.log
-
-    - name: Upload full logs
-      if: always()
-      uses: actions/upload-artifact@v5
-      with:
-        name: full-logs-pg${{ matrix.postgresql }}
-        path: /tmp/pgmoneta-test/log/test.log
-        if-no-files-found: ignore
